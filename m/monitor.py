@@ -3,7 +3,8 @@ import re
 
 import m.availability
 
-__all__ = ['avail_added_removed_Str', 'avail_changed_Str', 'catalog_added_removed_Str']
+__all__ = ['avail_added_removed_Str', 'avail_changed_Str', 'catalog_added_removed_Str',
+           'vps_catalog_added_removed_Str']
 
 logger = logging.getLogger(__name__)
 
@@ -113,4 +114,17 @@ def catalog_added_removed_Str(previousP, newP, preStr="", postStr=""):
     for fqn in removedList:
         logger.info("c- " + fqn)
         strChanged += preStr + "- " + fqn + postStr + "\n"
+    return strChanged
+
+# ---------------- EMAIL IF A VPS PLAN APPEARS IN THE CATALOG ----------------------------------
+# Plan codes have no dots, so they are listed one by one, not compressed
+def vps_catalog_added_removed_Str(previousCodes, newCodes, preStr="", postStr=""):
+    strChanged = ""
+    if previousCodes and newCodes:
+        for code in sorted(set(newCodes) - set(previousCodes)):
+            logger.info("v+ " + code)
+            strChanged += preStr + "+ " + code + postStr + "\n"
+        for code in sorted(set(previousCodes) - set(newCodes)):
+            logger.info("v- " + code)
+            strChanged += preStr + "- " + code + postStr + "\n"
     return strChanged

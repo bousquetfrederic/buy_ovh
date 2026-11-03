@@ -473,3 +473,51 @@ class TestCatalogFetch:
         conf['email_catalog_monitor'] = True
         calls = _run(conf)
         assert calls['catalog'] == 0
+
+
+# ---------------- Monitor: VPS catalog ----------------
+
+class TestVpsCatalog:
+
+    def _run_vps(self, conf, sequence):
+        calls = _install_fakes(conf, kb_after_cycles=len(sequence))
+        import m.vps
+        calls['vps_codes'] = 0
+        calls['vps_avail'] = []
+
+        def fake_codes(url, sub):
+            calls['vps_codes'] += 1
+            return list(sequence[calls['vps_codes'] - 1])
+
+        def fake_vps_avail(url, sub, plan_codes=None):
+            calls['vps_avail'].append(plan_codes)
+            return {}
+
+        m.vps.fetch_vps_plan_codes = fake_codes
+        m.vps.build_vps_availability_dict = fake_vps_avail
+        with pytest.raises(SystemExit):
+            import monitor_ovh  # noqa: F401
+        return calls
+
+    def test_new_plan_sends_email(self):
+        conf = dict(BASE_CONF, email_on=True, email_vps_catalog_monitor=True)
+        calls = self._run_vps(conf, [['vps-a'], ['vps-a', 'vps-new']])
+        assert calls['send_email'] == [('BUY_OVH: VPS catalog', '+ vps-new<br>\n')]
+        assert calls['vps_avail'] == []
+
+    def test_empty_fetch_keeps_previous(self):
+        conf = dict(BASE_CONF, email_on=True, email_vps_catalog_monitor=True)
+        calls = self._run_vps(conf, [['vps-a'], [], ['vps-a']])
+        assert calls['send_email'] == []
+
+    def test_availability_monitor_reuses_plan_codes(self):
+        conf = dict(BASE_CONF, email_on=True, email_vps_catalog_monitor=True,
+                    email_availability_monitor_vps='vps-')
+        calls = self._run_vps(conf, [['vps-a']])
+        assert calls['vps_codes'] == 1
+        assert calls['vps_avail'] == [['vps-a']]
+
+    def test_off_by_default(self):
+        conf = dict(BASE_CONF, email_on=True)
+        calls = self._run_vps(conf, [['vps-a']])
+        assert calls['vps_codes'] == 0

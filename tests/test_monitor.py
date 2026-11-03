@@ -177,3 +177,24 @@ class TestCatalogAddedRemovedStr:
         # guard against transient empty catalog fetch flooding the diff
         prev = [self._p('a.b.c.d'), self._p('a.b.c.e')]
         assert mon.catalog_added_removed_Str(prev, []) == ''
+
+
+# ---------------- vps_catalog_added_removed_Str ----------------
+
+class TestVpsCatalogAddedRemovedStr:
+
+    def test_no_previous_returns_empty(self):
+        assert mon.vps_catalog_added_removed_Str([], ['vps-a']) == ''
+
+    def test_empty_new_returns_empty(self):
+        assert mon.vps_catalog_added_removed_Str(['vps-a'], []) == ''
+
+    def test_added_and_removed_listed_uncompressed(self):
+        out = mon.vps_catalog_added_removed_Str(['vps-a', 'vps-b'],
+                                                ['vps-a', 'vps-d', 'vps-c'],
+                                                '<li>', '</li>')
+        assert out == ('<li>+ vps-c</li>\n<li>+ vps-d</li>\n'
+                       '<li>- vps-b</li>\n')
+
+    def test_no_changes_returns_empty(self):
+        assert mon.vps_catalog_added_removed_Str(['vps-a'], ['vps-a']) == ''

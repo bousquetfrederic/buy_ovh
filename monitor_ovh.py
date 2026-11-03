@@ -63,6 +63,8 @@ plans = []
 previousPlans = []
 vpsAvailabilities = {}
 previousVpsAvailabilities = {}
+vpsPlanCodes = []
+previousVpsPlanCodes = []
 
 # num is decremented in place as rules fire; keep the starting counts to
 # report how many attempts each rule has used.
@@ -84,6 +86,8 @@ try:
                 previousPlans = plans
             if vpsAvailabilities:
                 previousVpsAvailabilities = vpsAvailabilities
+            if vpsPlanCodes:
+                previousVpsPlanCodes = vpsPlanCodes
             availabilities = m.availability.build_availability_dict(
                 m.api.api_url(CFG.APIEndpoint), CFG.acceptable_dc)
             if needCatalog:
@@ -132,9 +136,18 @@ try:
                 strCatalogMonitor = m.monitor.catalog_added_removed_Str(previousPlans, plans, "", "<br>")
                 if strCatalogMonitor:
                     m.email.send_email("BUY_OVH: catalog", strCatalogMonitor, False)
+            if CFG.email_vps_catalog_monitor or CFG.email_availability_monitor_vps:
+                vpsPlanCodes = m.vps.fetch_vps_plan_codes(m.api.api_url(CFG.APIEndpoint),
+                                                          CFG.ovhSubsidiary)
+            if CFG.email_vps_catalog_monitor:
+                strVpsCatalog = m.monitor.vps_catalog_added_removed_Str(previousVpsPlanCodes,
+                                                                        vpsPlanCodes,
+                                                                        "", "<br>")
+                if strVpsCatalog:
+                    m.email.send_email("BUY_OVH: VPS catalog", strVpsCatalog, False)
             if CFG.email_availability_monitor_vps:
                 vpsAvailabilities = m.vps.build_vps_availability_dict(
-                    m.api.api_url(CFG.APIEndpoint), CFG.ovhSubsidiary)
+                    m.api.api_url(CFG.APIEndpoint), CFG.ovhSubsidiary, vpsPlanCodes)
                 strVpsMonitor = m.monitor.avail_changed_Str(previousVpsAvailabilities,
                                                             vpsAvailabilities,
                                                             CFG.email_availability_monitor_vps,

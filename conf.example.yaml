@@ -154,6 +154,10 @@ email_availability_monitor_vps: vps-2025-model[12]\.linux\.(GRA|SBG|EU-WEST-RBX)
 # These must pass the filters (name, disk and memory)
 email_catalog_monitor: False
 
+# Checks if any VPS plan (planCode) was added to or removed from the
+# public VPS catalog, in stock or not. No filters.
+email_vps_catalog_monitor: False
+
 # For debug, send an email when an exception is raised during infinite loop
 email_exception: False
 

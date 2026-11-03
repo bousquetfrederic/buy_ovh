@@ -134,6 +134,7 @@ class MonitorConfig:
     email_availability_monitor: str = ''
     email_availability_monitor_vps: str = ''
     email_catalog_monitor: bool = False
+    email_vps_catalog_monitor: bool = False
     email_exception: bool = False
 
     # --- Autobuy rules (list of dicts; num decremented in place per match) ---
