@@ -5,7 +5,48 @@ import requests
 
 logger = logging.getLogger(__name__)
 
-__all__ = ['fetch_vps_plan_codes', 'build_vps_availability_dict']
+__all__ = ['fetch_vps_plan_codes', 'build_vps_availability_dict', 'plan_price']
+
+# OVH prices are in 1e-8 of the locale currency (649000000 -> 6.49 EUR)
+PRICE_DIVISOR = 100_000_000
+
+
+def _promo_price(pricing):
+    """(price after the row's first usable promotion, promotion), or (None, None)."""
+    for promo in pricing.get('promotions') or []:
+        if promo.get('isForTestingPurpose'):
+            continue
+        total = (promo.get('total') or {}).get('value')
+        if total is not None:
+            return float(total), promo
+        if promo.get('type') == 'percentage' and promo.get('value') is not None:
+            return float(pricing['price']) * (100 - float(promo['value'])) / 100, promo
+    return None, None
+
+
+def plan_price(plan, mode):
+    """Per-month renew price of `plan` in pricing `mode`, as
+    {'price', 'list', 'promo'}: price has the promotion applied, list
+    has not, promo is the catalog's promotion or None. None when the
+    plan has no renew price in that mode.
+
+    Some upfront12 rows quote a per-month rate (interval=1), others a
+    12-month total (interval=12): both are normalized to per month."""
+    for p in plan.get('pricings', []):
+        if p.get('mode') != mode or p.get('phase') != 1:
+            continue
+        if 'renew' not in (p.get('capacities') or []):
+            continue
+        if p.get('price') is None:
+            continue
+        interval = p.get('interval') or 1
+        months = interval if p.get('intervalUnit') == 'month' and interval > 1 else 1
+        listed = float(p['price']) / PRICE_DIVISOR / months
+        promo_value, promo = _promo_price(p)
+        if promo is None:
+            return {'price': listed, 'list': listed, 'promo': None}
+        return {'price': promo_value / PRICE_DIVISOR / months, 'list': listed, 'promo': promo}
+    return None
 
 
 def fetch_vps_plan_codes(url, subsidiary):

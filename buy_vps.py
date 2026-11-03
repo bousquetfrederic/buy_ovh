@@ -11,6 +11,7 @@ from rich.table import Table
 
 import m.api
 import m.bootstrap
+import m.vps
 from m.config import configFile, config_path
 from m.print import console
 
@@ -41,34 +42,6 @@ m.bootstrap.login_if_credentials(configFile, APIEndpoint)
 
 # --- Catalog ---------------------------------------------------------------
 
-# OVH price values are integers in 1e-8 of the locale currency
-# (e.g. 649000000 -> 6.49 EUR).
-PRICE_DIVISOR = 100_000_000
-
-
-def _price_for_mode(plan, mode):
-    """Return the renew price (in locale currency, normalized to per-month)
-    for the given pricing mode, or None when not orderable at that term.
-
-    The catalog mixes interval semantics: some upfront12 rows quote a
-    per-month discounted rate (interval=1), others quote a 12-month total
-    (interval=12). Normalize so both columns are comparable per-month."""
-    for p in plan.get('pricings', []):
-        if p.get('mode') != mode or p.get('phase') != 1:
-            continue
-        if 'renew' not in (p.get('capacities') or []):
-            continue
-        price = p.get('price')
-        if price is None:
-            continue
-        per_period = float(price) / PRICE_DIVISOR
-        interval = p.get('interval') or 1
-        if p.get('intervalUnit') == 'month' and interval > 1:
-            return per_period / interval
-        return per_period
-    return None
-
-
 def fetch_vps_catalog():
     url = m.api.api_url(APIEndpoint) + "order/catalog/public/vps?ovhSubsidiary=" + ovhSubsidiary
     logger.info("Fetching VPS catalog from " + url)
@@ -94,19 +67,22 @@ def fetch_vps_catalog():
         # planCode (`vps-2025-modelN` or `vps-elite-...`) instead.
         if '-vps-' in pc:
             continue
-        monthly = _price_for_mode(plan, 'default')
-        yearly  = _price_for_mode(plan, 'upfront12')
+        monthly = m.vps.plan_price(plan, 'default')
+        yearly  = m.vps.plan_price(plan, 'upfront12')
         if monthly is None and yearly is None:
             continue
-        if monthly is not None and addVAT:
-            monthly *= vat_rate
-        if yearly is not None and addVAT:
-            yearly *= vat_rate
+        vat = vat_rate if addVAT else 1
+        for price in (monthly, yearly):
+            if price is not None:
+                price['price'] *= vat
+                price['list'] *= vat
         plans.append({
             'planCode': plan.get('planCode', ''),
             'invoiceName': plan.get('invoiceName', ''),
-            'monthly': monthly,
-            'yearly': yearly,
+            'monthly': monthly['price'] if monthly else None,
+            'yearly': yearly['price'] if yearly else None,
+            'monthlyOffer': monthly,
+            'yearlyOffer': yearly,
             'currency': currency,
         })
     plans.sort(key=lambda p: (p['monthly'] if p['monthly'] is not None else 1e9,
@@ -166,13 +142,32 @@ def render_table(plans):
     table.add_column("yearly (per mo)", justify="right")
     table.add_column("yearly (12 mo)", justify="right")
     table.add_column("available")
+    promos = []
+
+    def _price_str(offer, factor=1):
+        # promotion: its price in green, the list price struck through in brackets, a footnote
+        if offer is None:
+            return "-"
+        promo = offer['promo']
+        if promo is None:
+            return f"{offer['list'] * factor:.2f} {cur}"
+        # a promotion limited in time is not applied to the 12-month total
+        if factor != 1 and promo.get('duration'):
+            return f"{offer['list'] * factor:.2f} {cur} [{_footnote(promo)}]"
+        return (f"[green]{offer['price'] * factor:.2f}[/green] "
+                f"([dim strike]{offer['list'] * factor:.2f}[/dim strike]) {cur} [{_footnote(promo)}]")
+
+    def _footnote(promo):
+        key = promo.get('name') or promo.get('description')
+        if key not in [k for k, _ in promos]:
+            promos.append((key, promo))
+        return [k for k, _ in promos].index(key) + 1
+
     for i, p in enumerate(plans):
-        m_str = f"{p['monthly']:.2f} {p['currency']}" if p['monthly'] is not None else "-"
-        if p['yearly'] is not None:
-            y_str = f"{p['yearly']:.2f} {p['currency']}"
-            yt_str = f"{p['yearly'] * 12:.2f} {p['currency']}"
-        else:
-            y_str = yt_str = "-"
+        cur = p['currency']
+        m_str = _price_str(p['monthlyOffer'])
+        y_str = _price_str(p['yearlyOffer'])
+        yt_str = _price_str(p['yearlyOffer'], 12)
         avail = p.get('available_dcs')
         if avail is None:
             a_str = '[dim]?[/dim]'
@@ -197,6 +192,13 @@ def render_table(plans):
             a_str = ' '.join(parts) if parts else '[red]out of stock[/red]'
         table.add_row(str(i), p['planCode'], p['invoiceName'], m_str, y_str, yt_str, a_str)
     console.print(table)
+    for n, (key, promo) in enumerate(promos, 1):
+        line = f"[{n}] {promo.get('description') or key}"
+        if promo.get('duration'):
+            line += f", first {promo['duration']} billing period(s) only"
+        if promo.get('endDate'):
+            line += f", until {promo['endDate'][:10]}"
+        console.print(line, markup=False, highlight=False)
 
 
 # --- Cart -------------------------------------------------------------------
@@ -387,6 +389,12 @@ def order(plan, intent, term):
     upfront = per_month * commit_months
     print(f"  offer: mode={mode} duration={duration} "
           f"{per_month:.2f} {cur}/mo, paid {upfront:.2f} {cur} for {commit_months} months")
+    listed = plan.get({'default': 'monthlyOffer', 'upfront12': 'yearlyOffer'}.get(mode))
+    if listed and listed['promo']:
+        # the cart quotes list prices only; OVH applies the promotion on the order
+        print(f"  promotion in the catalog: {listed['promo'].get('description') or listed['promo'].get('name')} "
+              f"({listed['price']:.2f} instead of {listed['list']:.2f} {cur}/mo"
+              f"{' incl. VAT' if addVAT else ''})")
     try:
         cfg = discover_required_config(plan['planCode'], mode, duration)
     except Exception as e:
