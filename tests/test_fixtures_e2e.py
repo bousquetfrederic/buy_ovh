@@ -184,6 +184,14 @@ class TestCatalogPricing:
         plans = _build(_ks4_catalog(), _KS4_AVAIL, addVAT=True)
         assert all(p['price'] == pytest.approx(9.60) for p in plans)
 
+    def test_currency_from_catalog_locale(self):
+        cat = _ks4_catalog()
+        cat['locale']['currencyCode'] = 'GBP'
+        assert {p['currency'] for p in _build(cat, _KS4_AVAIL)} == {'GBP'}
+
+    def test_currency_defaults_to_eur(self):
+        assert {p['currency'] for p in _build(_ks4_catalog(), _KS4_AVAIL)} == {'EUR'}
+
     def test_availability_merged_in(self):
         plans = _build(_ks4_catalog(), _KS4_AVAIL)
         by_dc = {p['datacenter']: p['availability'] for p in plans}

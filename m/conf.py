@@ -88,11 +88,13 @@ class BuyOvhConfig:
     # Per-column regex filters owned by the interactive UI. Mutated in
     # place across refetches so a config reload doesn't clobber them.
     columnFilters: dict = field(default_factory=dict)
+    # Currency of the last fetched catalog; drives the price header.
+    currency: str = 'EUR'
 
     _YAML_ALIASES = {'acceptable_dc': 'datacenters'}
     # Session-only fields — intentionally untouched by conf.yaml so a
     # user can't accidentally pin them there.
-    _EPHEMERAL = frozenset({'showAll', 'columnFilters'})
+    _EPHEMERAL = frozenset({'showAll', 'columnFilters', 'currency'})
 
     @classmethod
     def from_yaml(cls, cf: dict) -> 'BuyOvhConfig':

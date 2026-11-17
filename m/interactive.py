@@ -13,7 +13,7 @@ from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 
-from m.catalog import column_display_value
+from m.catalog import column_display_value, currency_symbol
 from m.print import console, format_age, resolve_state, whichColor
 
 __all__ = ['run', 'render_list', 'parse_command']
@@ -201,7 +201,8 @@ def _visible_columns(state):
         cols.append(('BW', 'right', 'bandwidth'))
         cols.append(('vRack', 'right', 'vrack'))
     if state.showPrice:
-        header = '€/mo' if state.months == 1 else f"€/{state.months}mo"
+        cur = currency_symbol(state.currency)
+        header = f'{cur}/mo' if state.months == 1 else f"{cur}/{state.months}mo"
         cols.append((header, 'right', 'price'))
     if state.showFee:
         cols.append(('Fee', 'right', 'fee'))

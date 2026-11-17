@@ -124,6 +124,8 @@ def refetch(cfg):
                                  cfg.showBandwidth)
     for p in plans:
         p['autobuy'] = False
+    if plans:
+        cfg.currency = plans[0]['currency']
     displayedPlans = _filter_displayed(plans, cfg)
     fetched_at = datetime.now()
 

@@ -108,6 +108,11 @@ def test_sorted_column_header_carries_a_direction_arrow():
     assert marked == ['€/mo ▲']
 
 
+def test_price_header_follows_catalog_currency():
+    assert _headers(_state(currency='GBP'))[-1] == '£/mo'
+    assert _headers(_state(currency='CAD', months=12))[-1] == 'CAD/12mo'
+
+
 def test_unsorted_headers_are_untouched():
     assert _headers(_state()) == ['#', 'Plan', 'Model', 'DC', 'Mem',
                                   'Storage', '€/mo']

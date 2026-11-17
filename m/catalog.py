@@ -253,6 +253,19 @@ def _vat_rate(catalog, addVAT):
         return 1
 
 
+def _currency(catalog):
+    """The catalog's currency code (EUR, GBP, CAD...); EUR when absent."""
+    return (catalog.get('locale') or {}).get('currencyCode') or 'EUR'
+
+
+_CURRENCY_SYMBOLS = {'EUR': '€', 'GBP': '£', 'USD': '$'}
+
+
+def currency_symbol(code):
+    """Symbol for a currency code, or the code itself when ambiguous (CAD, AUD)."""
+    return _CURRENCY_SYMBOLS.get(code, code)
+
+
 def _parse_invoice_name(invoice_name):
     """'MODEL |CPU ' (OVH's format) → (model, cpu). Missing cpu segment
     yields ('MODEL', 'unknown')."""
@@ -432,4 +445,7 @@ def build_list(url,
             acceptable_dc, filterName, filterDisk, filterMemory,
             maxPrice, addVAT, vat_rate,
             bandwidthAndVRack, avail))
+    currency = _currency(catalog)
+    for p in plans_out:
+        p['currency'] = currency
     return sorted(plans_out, key=lambda x: x['planCode'])
