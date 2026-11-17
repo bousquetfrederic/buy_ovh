@@ -192,6 +192,21 @@ class TestCatalogPricing:
     def test_currency_defaults_to_eur(self):
         assert {p['currency'] for p in _build(_ks4_catalog(), _KS4_AVAIL)} == {'EUR'}
 
+    def test_cpu_from_product_blob_when_invoice_name_lacks_it(self):
+        cat = _ks4_catalog()
+        cat['plans'][0].update(invoiceName='KS-LE-1', product='ks-le-1')
+        cat['products'] = [{'name': 'ks-le-1', 'blobs': {'technical': {'server': {
+            'cpu': {'brand': 'Intel', 'model': 'Xeon E3-1245v2'}}}}}]
+        plans = _build(cat, _KS4_AVAIL)
+        assert {(p['model'], p['cpu']) for p in plans} == {('KS-LE-1', 'Intel Xeon E3-1245v2')}
+
+    def test_invoice_name_cpu_wins_over_product_blob(self):
+        cat = _ks4_catalog()
+        cat['plans'][0].update(invoiceName='KS-4 | 2x Intel Xeon', product='ks-4')
+        cat['products'] = [{'name': 'ks-4', 'blobs': {'technical': {'server': {
+            'cpu': {'brand': 'Intel', 'model': 'Xeon'}}}}}]
+        assert {p['cpu'] for p in _build(cat, _KS4_AVAIL)} == {'2x Intel Xeon'}
+
     def test_availability_merged_in(self):
         plans = _build(_ks4_catalog(), _KS4_AVAIL)
         by_dc = {p['datacenter']: p['availability'] for p in plans}

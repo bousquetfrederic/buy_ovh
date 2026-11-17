@@ -276,6 +276,18 @@ def _parse_invoice_name(invoice_name):
     return parts[0], 'unknown'
 
 
+def _product_cpus(catalog):
+    """Map product name → 'Brand Model' from the catalog's technical blobs."""
+    out = {}
+    for prod in catalog.get('products') or []:
+        try:
+            cpu = prod['blobs']['technical']['server']['cpu']
+            out[prod['name']] = f"{cpu['brand']} {cpu['model']}"
+        except (KeyError, TypeError):
+            continue
+    return out
+
+
 # Addon families whose *product* names the server in OVH's availability
 # feed, in the order they appear there:
 #     planCode.memory.storage[.systemStorage][.gpu][.datacenter]
@@ -325,7 +337,7 @@ def _datacenters_for_plan(plan, acceptable_dc):
 
 # -------------- CROSS-PRODUCT EXPANSION --------------------------------------
 
-def _expand_plan(plan, addons, mode, months,
+def _expand_plan(plan, addons, cpus, mode, months,
                  acceptable_dc, filterName, filterDisk, filterMemory,
                  maxPrice, addVAT, vat_rate,
                  bandwidthAndVRack, avail):
@@ -335,6 +347,9 @@ def _expand_plan(plan, addons, mode, months,
     combination survives the filters."""
     planCode = plan['planCode']
     model, cpu = _parse_invoice_name(plan['invoiceName'])
+    # invoiceName keeps the socket count ("2x ..."); the blob covers plans it omits (KS-LE).
+    if cpu == 'unknown':
+        cpu = cpus.get(plan.get('product'), cpu)
 
     # Name filter: match either invoice model or plan code.
     if not (re.search(filterName, model) or re.search(filterName, planCode)):
@@ -435,13 +450,14 @@ def build_list(url,
     catalog = fetch_catalog(url, ovhSubsidiary)
     mode = _pricing_mode(months)
     addons = _addons_by_code(catalog)
+    cpus = _product_cpus(catalog)
     vat_rate = _vat_rate(catalog, addVAT)
     logger.debug("VAT Rate=" + str(vat_rate))
 
     plans_out = []
     for plan in catalog['plans']:
         plans_out.extend(_expand_plan(
-            plan, addons, mode, months,
+            plan, addons, cpus, mode, months,
             acceptable_dc, filterName, filterDisk, filterMemory,
             maxPrice, addVAT, vat_rate,
             bandwidthAndVRack, avail))
